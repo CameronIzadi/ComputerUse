@@ -5,11 +5,16 @@ import dotenv from 'dotenv';
 import { BetaMessage, BetaMessageParam, BetaContentBlock } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { store } from './store/create';
 import { MouseControl } from './mouseControl';
+import { KeyboardControl } from './KeyboardControl';
 
 dotenv.config();
 
 let mainWindow: BrowserWindow | null = null;
 const mouseControl = new MouseControl();
+const keyboardControl = new KeyboardControl();
+const isMac = process.platform === 'darwin';
+
+
 
 // Add function to capture screenshot
 async function getScreenshot(): Promise<string> {
@@ -80,6 +85,7 @@ function sendToRenderer(window: BrowserWindow | null, message: string) {
   }
 }
 
+
 async function handleToolUse(toolUse: any): Promise<any> {
   console.log('Processing tool use:', JSON.stringify(toolUse, null, 2));
   
@@ -91,52 +97,154 @@ async function handleToolUse(toolUse: any): Promise<any> {
   console.log('Tool input:', input);
 
   try {
+    // Handle URL typing specially
+    if (input.action === 'type' && 
+        typeof input.text === 'string' && 
+        (input.text.includes('.com') || input.text.includes('www.'))) {
+      sendToRenderer(mainWindow, 'Focusing address bar for URL input');
+      
+      // Multiple attempts to ensure focus
+      for (let i = 0; i < 2; i++) {
+        await keyboardControl.focusAddressBar();
+        await new Promise(resolve => setTimeout(resolve, 500));
+      }
+
+      // Select all existing text
+      await keyboardControl.pressWithModifiers('A', [isMac ? 'Command' : 'Control']);
+      await new Promise(resolve => setTimeout(resolve, 200));
+
+      const message = `Typing URL: ${input.text}`;
+      sendToRenderer(mainWindow, message);
+      await keyboardControl.type(input.text, true);
+
+      const screenshot = await getScreenshot();
+      return {
+        tool_use_id: toolUse.id,
+        content: [
+          {
+            type: 'text',
+            text: 'Focused address bar and typed URL'
+          },
+          {
+            type: 'image',
+            source: {
+              type: 'base64',
+              media_type: 'image/png',
+              data: screenshot
+            }
+          }
+        ]
+      };
+    }
+
+    // Handle mouse movement to address bar
+    if (input.action === 'mouse_move' && 
+        input.coordinate && 
+        input.coordinate[0] === 160 && 
+        input.coordinate[1] === 160) {
+      sendToRenderer(mainWindow, 'Using keyboard shortcut instead of clicking address bar');
+      await keyboardControl.focusAddressBar();
+      await new Promise(resolve => setTimeout(resolve, 500));
+      
+      const screenshot = await getScreenshot();
+      return {
+        tool_use_id: toolUse.id,
+        content: [
+          {
+            type: 'text',
+            text: 'Used keyboard shortcut to focus address bar'
+          },
+          {
+            type: 'image',
+            source: {
+              type: 'base64',
+              media_type: 'image/png',
+              data: screenshot
+            }
+          }
+        ]
+      };
+    }
+
     switch (input.action) {
       case 'mouse_move':
         if (input.coordinate) {
           const message = `Moving mouse to coordinates: ${input.coordinate[0]}, ${input.coordinate[1]}`;
           sendToRenderer(mainWindow, message);
-          console.log(message);
           await mouseControl.moveTo(input.coordinate[0], input.coordinate[1]);
         }
         break;
+
       case 'left_click':
         sendToRenderer(mainWindow, 'Performing left click');
-        console.log('Performing left click');
         await mouseControl.leftClick();
         break;
+
       case 'right_click':
         sendToRenderer(mainWindow, 'Performing right click');
-        console.log('Performing right click');
         await mouseControl.rightClick();
         break;
+
       case 'middle_click':
         sendToRenderer(mainWindow, 'Performing middle click');
-        console.log('Performing middle click');
         await mouseControl.middleClick();
         break;
+
       case 'double_click':
         sendToRenderer(mainWindow, 'Performing double click');
-        console.log('Performing double click');
         await mouseControl.doubleClick();
         break;
+
       case 'left_click_drag':
         if (input.coordinate) {
           const message = `Dragging to coordinates: ${input.coordinate[0]}, ${input.coordinate[1]}`;
           sendToRenderer(mainWindow, message);
-          console.log(message);
           await mouseControl.dragTo(input.coordinate[0], input.coordinate[1]);
         }
         break;
+
+      case 'type':
+        if (input.text) {
+          const message = `Typing text: ${input.text}`;
+          sendToRenderer(mainWindow, message);
+          await keyboardControl.type(input.text, true);
+        }
+        break;
+
+      case 'key':
+        if (input.text) {
+          const message = `Pressing keys: ${input.text}`;
+          sendToRenderer(mainWindow, message);
+          
+          const text = input.text.toLowerCase();
+          if (text === 'ctrl+l' || text === 'command+l' || text === 'alt+d') {
+            await keyboardControl.focusAddressBar();
+          } else if (text === 'f5' || text === 'ctrl+r' || text === 'command+r') {
+            await keyboardControl.refresh();
+          } else {
+            const keys = input.text.split(/\s+/);
+            if (keys.length === 1 && keys[0].includes('+')) {
+              const [mainKey, ...modifiers] = keys[0].split('+').reverse();
+              await keyboardControl.pressWithModifiers(mainKey, modifiers);
+            } else {
+              for (const key of keys) {
+                await keyboardControl.pressKeys(key);
+              }
+            }
+          }
+        }
+        break;
+
       case 'screenshot':
         sendToRenderer(mainWindow, 'Taking screenshot');
-        console.log('Taking screenshot');
         break;
+
       default:
         throw new Error(`Unsupported action: ${input.action}`);
     }
 
     // Take a screenshot after each action
+    await new Promise(resolve => setTimeout(resolve, 1000));
     const screenshot = await getScreenshot();
     return {
       tool_use_id: toolUse.id,

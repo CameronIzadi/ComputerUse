@@ -3,7 +3,9 @@ import { Button, Key, keyboard, mouse, Point } from '@nut-tree-fork/nut-js';
 import { desktopCapturer, screen } from 'electron';
 import { anthropic } from './anthropic';
 import { AppState, NextAction, Resolution } from './types';  // Added Resolution import
-import { extractAction } from './extractAction';
+import { extractAction } from './extractAction'
+import { KeyboardControl } from '../KeyboardControl';
+
 
 // Rest of the file stays the same...
 
@@ -99,6 +101,8 @@ const mapFromAiSpace = (x: number, y: number): { x: number; y: number } => {
   };
 };
 
+const keyboardControl = new KeyboardControl();
+
 const performAction = async (action: NextAction): Promise<void> => {
   try {
     switch (action.type) {
@@ -126,21 +130,20 @@ const performAction = async (action: NextAction): Promise<void> => {
         await mouse.doubleClick(Button.LEFT);
         break;
       case 'type': {
-        keyboard.config.autoDelayMs = TYPING_DELAY;
-        await keyboard.type(action.text);
-        keyboard.config.autoDelayMs = 500; // Reset to default
+        // Use our new KeyboardControl class for typing
+        await keyboardControl.type(action.text, true); // true for fast typing
         break;
       }
       case 'key': {
-        const keys = action.text.split('+').map(key => {
-          const mappedKey = KEY_MAP[key.trim()];
-          if (!mappedKey) {
-            throw new Error(`Unknown key: ${key}`);
-          }
-          return mappedKey;
-        });
-        await keyboard.pressKey(...keys);
-        await keyboard.releaseKey(...keys);
+        const keys = action.text.split('+');
+        if (keys.length > 1) {
+          // Handle key combinations (e.g., "Cmd+C")
+          const [key, ...modifiers] = keys.reverse(); // Last key is the main key
+          await keyboardControl.pressWithModifiers(key, modifiers);
+        } else {
+          // Handle single key
+          await keyboardControl.pressKeys(action.text);
+        }
         break;
       }
       case 'screenshot':
