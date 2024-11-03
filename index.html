@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Cameron's Brain</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .title-bar {
+            position: absolute;
+            top: 2px;
+            left: 6px;
+            right: 0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px;
+        }
+        .title {
+            font-family: Garamond, serif;
+            font-weight: hairline;
+            margin: 0;
+            color: rgb(83, 81, 70);
+        }
+        .window-controls {
+            position: absolute;
+            top: 2px;
+            right: 2px;
+            display: flex;
+            gap: 0;
+        }
+        .control-button {
+            background: transparent;
+            border: none;
+            padding: 0;
+            width: 32px;
+            height: 32px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            font-size: 16px;
+            color: #666;
+        }
+        .control-button:hover {
+            background: rgba(0,0,0,0.1);
+        }
+        #chat-container {
+            max-width: 800px;
+            margin: 40px auto 0;
+            background: white;
+            border-radius: 16px;
+            border: 1px solid rgba(112, 107, 87, 0.5);
+            padding: 20px;
+            height: calc(100vh - 140px); /* Slightly increased from original */
+            display: flex;
+            flex-direction: column;
+        }
+        #chat-messages {
+            flex-grow: 1;
+            overflow-y: auto;
+            margin-bottom: 20px;
+            padding: 10px;
+        }
+        .message {
+            margin-bottom: 10px;
+            padding: 8px 12px;
+            border-radius: 4px;
+            max-width: 80%;
+        }
+        .user-message {
+            background: #007AFF;
+            color: white;
+            margin-left: auto;
+        }
+        .assistant-message {
+            background: #E9ECEF;
+            color: black;
+            margin-right: auto;
+        }
+        #input-container {
+            display: flex;
+            gap: 10px;
+        }
+        #user-input {
+            flex-grow: 1;
+            padding: 10px;
+            border: 1px solid rgba(112, 107, 87, 0.5);
+            border-radius: 16px;
+            font-size: 14px;
+            transition: box-shadow 0.2s, border-color 0.2s;
+        }
+        #user-input:hover {
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+        }
+        #user-input:focus {
+            border-color: rgba(0, 0, 0, 0.5);
+            outline: none;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+        }
+        #talk-tuah {
+            padding: 10px 20px;
+            background: transparent;
+            border: 1px solid rgba(112, 107, 87, 0.2);
+            border-radius: 12px;
+            cursor: pointer;
+            font-weight: normal;
+            color: rgb(83, 81, 70);
+            transition: all 0.2s;
+        }
+        #talk-tuah:hover {
+            background: rgba(255, 255, 255, 0.5);
+            border-color: rgba(0, 0, 0, 0.3);
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
+        }
+    </style>
+</head>
+<body>
+    <div class="title-bar">
+        <h1 class="title">Cameron's Brain</h1>
+        <div class="window-controls">
+            <button class="control-button" id="minimize-btn">−</button>
+            <button class="control-button" id="close-btn">×</button>
+        </div>
+    </div>
+
+    <div id="chat-container">
+        <div id="chat-messages"></div>
+        <div id="input-container">
+            <input type="text" id="user-input" placeholder="Enter your command...">
+            <button id="talk-tuah">Talk Tuah</button>
+        </div>
+    </div>
+
+    <script>
+        const chatMessages = document.getElementById('chat-messages');
+        const userInput = document.getElementById('user-input');
+        const talkButton = document.getElementById('talk-tuah');
+        const minimizeBtn = document.getElementById('minimize-btn');
+        const closeBtn = document.getElementById('close-btn');
+
+        function addMessage(message, isUser = false) {
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${isUser ? 'user-message' : 'assistant-message'}`;
+            messageDiv.textContent = message;
+            chatMessages.appendChild(messageDiv);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+        }
+
+        window.electronAPI.onUpdateChat((message) => {
+            const isUser = message.startsWith('User:');
+            addMessage(message, isUser);
+        });
+
+        async function sendMessage() {
+            const message = userInput.value.trim();
+            if (message) {
+                userInput.value = '';
+                try {
+                    await window.electronAPI.sendToAssistant(message);
+                } catch (error) {
+                    addMessage(`Error: ${error}`, false);
+                }
+            }
+        }
+
+        talkButton.addEventListener('click', sendMessage);
+        userInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                sendMessage();
+            }
+        });
+
+        minimizeBtn.addEventListener('click', async (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            try {
+                await window.electronAPI.windowControls.minimize();
+            } catch (error) {
+                console.error('Failed to minimize window:', error);
+            }
+        });
+
+        closeBtn.addEventListener('click', async (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            try {
+                await window.electronAPI.windowControls.close();
+            } catch (error) {
+                console.error('Failed to close window:', error);
+            }
+        });
+
+        // Make the title bar draggable
+        document.querySelector('.title-bar').style['-webkit-app-region'] = 'drag';
+        document.querySelector('.window-controls').style['-webkit-app-region'] = 'no-drag';
+    </script>
+</body>
+</html>

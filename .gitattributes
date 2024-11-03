@@ -1,0 +1,41 @@
+# Auto detect text files and perform LF normalization
+* text=auto
+
+# TypeScript and JavaScript
+*.ts text
+*.tsx text
+*.js text
+*.jsx text
+*.json text
+
+# HTML and CSS
+*.html text
+*.css text
+
+# Documentation
+*.md text
+*.txt text
+
+# Config files
+*.yml text
+*.yaml text
+*.toml text
+*.lock text
+.gitattributes text
+.gitignore text
+.env.example text
+
+# Binary files (don't modify line endings)
+*.png binary
+*.jpg binary
+*.gif binary
+*.ico binary
+*.zip binary
+
+# Prevent package files from being converted
+package.json text eol=lf
+package-lock.json text eol=lf
+
+# Windows-specific files
+*.bat text eol=crlf
+*.cmd text eol=crlf

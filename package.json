@@ -1,0 +1,29 @@
+{
+  "name": "claude-desktop-controller",
+  "version": "1.0.0",
+  "description": "Desktop automation app using Claude's computer control",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc",
+    "start": "npm run build && electron .",
+    "dev": "npm run build && electron . --debug"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.30.0",
+    "@nut-tree-fork/nut-js": "^4.2.2",
+    "dotenv": "^16.3.1",
+    "electron-debug": "^3.2.0",
+    "electron-log": "^4.4.8",
+    "electron-updater": "^6.1.4",
+    "zustand": "^5.0.0",
+    "zutron": "^0.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@electron/rebuild": "^3.3.0",
+    "electron": "^28.0.0",
+    "electron-builder": "^24.13.3",
+    "typescript": "^5.0.0",
+    "ts-node": "^10.9.1"
+  }
+}
