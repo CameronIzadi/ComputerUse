@@ -102,20 +102,25 @@ const KEY_MAP: Record<string, Key> = {
 export class KeyboardControl {
   private defaultDelay: number = 500;
   private fastDelay: number = 0;
-
+  private focusDelay: number = 100;  // New delay specifically for focus operations
+  
   constructor() {
     keyboard.config.autoDelayMs = this.defaultDelay;
   }
 
   /**
-   * Type text with optional delay configuration
+   * Enhanced type method with focus preservation
    */
   async type(text: string, fast: boolean = false): Promise<void> {
     try {
+      const previousDelay = keyboard.config.autoDelayMs;
       keyboard.config.autoDelayMs = fast ? this.fastDelay : this.defaultDelay;
       await keyboard.type(text);
-    } finally {
+      keyboard.config.autoDelayMs = previousDelay;
+    } catch (error) {
+      console.error('Error typing text:', error);
       keyboard.config.autoDelayMs = this.defaultDelay;
+      throw error;
     }
   }
 
@@ -133,6 +138,23 @@ export class KeyboardControl {
     }
   }
 
+  async typeInAddressBar(text: string): Promise<void> {
+    await this.focusAddressBar();
+    
+    // Select all existing text
+    if (isMac) {
+      await this.pressWithModifiers('A', ['Command']);
+    } else {
+      await this.pressWithModifiers('A', ['Control']);
+    }
+    
+    // Small delay before typing
+    await new Promise(resolve => setTimeout(resolve, this.focusDelay));
+    
+    // Type the new text
+    await this.type(text, true);
+  }
+
   /**
    * Hold down modifier keys, press a key, then release all
    */
@@ -143,16 +165,24 @@ export class KeyboardControl {
     try {
       // Press modifiers
       await keyboard.pressKey(...modifierKeys);
+      await new Promise(resolve => setTimeout(resolve, 50)); // Small delay between modifier and key
       
       // Press and release target key
       await keyboard.pressKey(targetKey);
       await keyboard.releaseKey(targetKey);
       
-      // Release modifiers
-      await keyboard.releaseKey(...modifierKeys);
+      // Release modifiers in reverse order
+      for (const modifier of modifierKeys.reverse()) {
+        await keyboard.releaseKey(modifier);
+        await new Promise(resolve => setTimeout(resolve, 20)); // Small delay between releases
+      }
     } catch (error) {
       // Ensure all keys are released in case of error
-      await keyboard.releaseKey(...modifierKeys, targetKey);
+      try {
+        await keyboard.releaseKey(...modifierKeys, targetKey);
+      } catch (releaseError) {
+        console.error('Error releasing keys:', releaseError);
+      }
       throw error;
     }
   }
@@ -161,37 +191,32 @@ export class KeyboardControl {
    * Focus the browser address bar using multiple methods
    */
   async focusAddressBar(): Promise<void> {
-    const attempts = [
-      // Primary method: Standard shortcuts
-      async () => {
+    const maxAttempts = 2;
+    let success = false;
+
+    for (let attempt = 0; attempt < maxAttempts && !success; attempt++) {
+      try {
+        // First attempt: Use primary shortcut
         if (isMac) {
           await this.pressWithModifiers('L', ['Command']);
         } else {
           await this.pressWithModifiers('L', ['Control']);
         }
-        await new Promise(resolve => setTimeout(resolve, 100));
-      },
-      // Alternative: Alt+D works in most browsers
-      async () => {
-        await this.pressWithModifiers('D', ['Alt']);
-        await new Promise(resolve => setTimeout(resolve, 100));
-      },
-      // Fallback: F6 key
-      async () => {
-        await this.pressKeys('F6');
-        await new Promise(resolve => setTimeout(resolve, 100));
-      }
-    ];
+        await new Promise(resolve => setTimeout(resolve, this.focusDelay));
+        
+        // Second attempt if needed: Use Alt+D
+        if (attempt === 1) {
+          await this.pressWithModifiers('D', ['Alt']);
+          await new Promise(resolve => setTimeout(resolve, this.focusDelay));
+        }
 
-    // Try each method in sequence
-    for (const attempt of attempts) {
-      try {
-        await attempt();
-        // Add small delay between attempts
-        await new Promise(resolve => setTimeout(resolve, 200));
+        // Additional delay after focus attempt
+        await new Promise(resolve => setTimeout(resolve, this.focusDelay * 2));
+        success = true;
+
       } catch (error) {
-        console.error('Focus attempt failed:', error);
-        continue;
+        console.error(`Focus attempt ${attempt + 1} failed:`, error);
+        if (attempt === maxAttempts - 1) throw error;
       }
     }
   }
