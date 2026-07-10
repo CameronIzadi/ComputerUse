@@ -5,11 +5,16 @@ import dotenv from 'dotenv';
 import { BetaMessage, BetaMessageParam, BetaContentBlock } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { store } from './store/create';
 import { MouseControl } from './mouseControl';
+import { KeyboardControl } from './KeyboardControl';
 
 dotenv.config();
 
 let mainWindow: BrowserWindow | null = null;
 const mouseControl = new MouseControl();
+const keyboardControl = new KeyboardControl();
+const isMac = process.platform === 'darwin';
+
+
 
 // Add function to capture screenshot
 async function getScreenshot(): Promise<string> {
@@ -80,6 +85,7 @@ function sendToRenderer(window: BrowserWindow | null, message: string) {
   }
 }
 
+
 async function handleToolUse(toolUse: any): Promise<any> {
   console.log('Processing tool use:', JSON.stringify(toolUse, null, 2));
   
@@ -91,52 +97,128 @@ async function handleToolUse(toolUse: any): Promise<any> {
   console.log('Tool input:', input);
 
   try {
+
+    // Handle mouse movement to address bar
+    if (input.action === 'mouse_move' && 
+        input.coordinate && 
+        input.coordinate[0] === 160 && 
+        input.coordinate[1] === 160) {
+      sendToRenderer(mainWindow, 'Using keyboard shortcut instead of clicking address bar');
+      await keyboardControl.focusAddressBar();
+      await new Promise(resolve => setTimeout(resolve, 500));
+      
+      const screenshot = await getScreenshot();
+      return {
+        tool_use_id: toolUse.id,
+        content: [
+          {
+            type: 'text',
+            text: 'Used keyboard shortcut to focus address bar'
+          },
+          {
+            type: 'image',
+            source: {
+              type: 'base64',
+              media_type: 'image/png',
+              data: screenshot
+            }
+          }
+        ]
+      };
+    }
+
     switch (input.action) {
       case 'mouse_move':
         if (input.coordinate) {
           const message = `Moving mouse to coordinates: ${input.coordinate[0]}, ${input.coordinate[1]}`;
           sendToRenderer(mainWindow, message);
-          console.log(message);
           await mouseControl.moveTo(input.coordinate[0], input.coordinate[1]);
         }
         break;
+
       case 'left_click':
         sendToRenderer(mainWindow, 'Performing left click');
-        console.log('Performing left click');
         await mouseControl.leftClick();
         break;
+
       case 'right_click':
         sendToRenderer(mainWindow, 'Performing right click');
-        console.log('Performing right click');
         await mouseControl.rightClick();
         break;
+
       case 'middle_click':
         sendToRenderer(mainWindow, 'Performing middle click');
-        console.log('Performing middle click');
         await mouseControl.middleClick();
         break;
+
       case 'double_click':
         sendToRenderer(mainWindow, 'Performing double click');
-        console.log('Performing double click');
         await mouseControl.doubleClick();
         break;
+
       case 'left_click_drag':
         if (input.coordinate) {
           const message = `Dragging to coordinates: ${input.coordinate[0]}, ${input.coordinate[1]}`;
           sendToRenderer(mainWindow, message);
-          console.log(message);
           await mouseControl.dragTo(input.coordinate[0], input.coordinate[1]);
         }
         break;
+
+        case 'type': {
+          // Special case for URLs
+          if (typeof input.text === 'string' && 
+              (input.text.includes('.com') || input.text.includes('www.'))) {
+            sendToRenderer(mainWindow, 'Typing URL in address bar');
+            await keyboardControl.typeInAddressBar(input.text);
+          } else {
+            await keyboardControl.type(input.text || '', true);
+          }
+          break;
+        }
+
+        case 'key': {
+          if (typeof input.text === 'string' && 
+              (input.text.toLowerCase() === 'ctrl+l' || 
+               input.text.toLowerCase() === 'cmd+l' || 
+               input.text.toLowerCase() === 'command+l' || 
+               input.text.toLowerCase() === 'alt+d')) {
+            await keyboardControl.focusAddressBar();
+          } else if (input.text) {
+            const keys = input.text.split('+');
+            if (keys.length > 1) {
+              const [key, ...modifiers] = keys.reverse();
+              await keyboardControl.pressWithModifiers(key, modifiers);
+            } else {
+              await keyboardControl.pressKeys(input.text);
+            }
+          }
+          break;
+        }
+
+        
+        
+
       case 'screenshot':
         sendToRenderer(mainWindow, 'Taking screenshot');
-        console.log('Taking screenshot');
         break;
-      default:
-        throw new Error(`Unsupported action: ${input.action}`);
-    }
+
+        case 'finish_run':
+    return {
+      tool_use_id: toolUse.id,
+      content: [
+        {
+          type: 'text',
+          text: 'Task completed successfully'
+        }
+      ]
+    };
+
+  default:
+    throw new Error(`Unsupported action: ${input.action}`);
+}
 
     // Take a screenshot after each action
+    await new Promise(resolve => setTimeout(resolve, 1000));
     const screenshot = await getScreenshot();
     return {
       tool_use_id: toolUse.id,
